@@ -1,0 +1,1036 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RHYTHM — 리듬게임</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;700;900&family=Noto+Sans+KR:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #05080f;
+  --surface: #0a1220;
+  --surface2: #0f1a2b;
+
+  --border: rgba(255,255,255,0.06);
+  --border2: rgba(125,211,252,0.15);
+
+  /* 🔵 파란 네온 테마 */
+  --accent: #0ea5e9;
+  --accent2: #38bdf8;
+
+  --l0: #b419e8;
+  --l1: #f472b6;
+  --l2: #34d399;
+  --l3: #fbbf24;
+
+  --text: #e0f2fe;
+  --muted: #475569;
+  --muted2: #64748b;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; min-height: 100vh; background: var(--bg); color: var(--text); font-family: 'Noto Sans KR', sans-serif; overflow-x: hidden; }
+
+/* ─── scanline overlay ─── */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px);
+  pointer-events: none; z-index: 9999;
+}
+
+.screen { display: none; width: 100%; min-height: 100vh; flex-direction: column; align-items: center; justify-content: center; padding: 24px 16px; }
+.screen.active { display: flex; }
+
+/* ════════════════════════════════
+   SETUP SCREEN
+════════════════════════════════ */
+#setup { gap: 28px; }
+
+.logo {
+  font-family: 'Orbitron', monospace;
+  font-size: clamp(36px, 8vw, 60px);
+  font-weight: 900;
+  letter-spacing: 12px;
+  color: var(--accent2);
+  text-transform: uppercase;
+  position: relative;
+}
+.logo::after {
+  content: 'RHYTHM';
+  position: absolute; inset: 0;
+  color: var(--l1);
+  clip-path: polygon(0 45%, 100% 45%, 100% 55%, 0 55%);
+  transform: translateX(2px);
+  opacity: 0.5;
+}
+.logo-sub { font-size: 11px; color: var(--muted); letter-spacing: 4px; text-transform: uppercase; margin-top: 4px; text-align: center; }
+
+.card {
+  width: 100%; max-width: 500px;
+  background: var(--surface);
+  border: 0.5px solid var(--border2);
+  border-radius: 16px;
+  padding: 20px 22px;
+}
+.card-title { font-size: 10px; color: var(--muted); letter-spacing: 3px; text-transform: uppercase; margin-bottom: 14px; }
+
+/* upload */
+.upload-zone {
+  width: 100%; border: 1.5px dashed rgba(124,58,237,0.4);
+  border-radius: 12px; padding: 28px 16px; text-align: center;
+  cursor: pointer; transition: all .2s; background: transparent;
+  position: relative;
+}
+.upload-zone:hover, .upload-zone.drag { border-color: var(--accent); background: rgba(124,58,237,0.05); }
+.upload-zone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.upload-icon { font-size: 32px; margin-bottom: 8px; }
+.upload-main { font-size: 15px; color: var(--accent2); font-weight: 500; }
+.upload-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+.song-loaded {
+  display: none; align-items: center; gap: 12px;
+  background: var(--surface2); border-radius: 10px; padding: 12px 14px;
+}
+.song-loaded.show { display: flex; }
+.song-disc {
+  width: 40px; height: 40px; border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent) 0%, var(--l1) 100%);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 16px; flex-shrink: 0;
+  animation: spin 4s linear infinite paused;
+}
+.song-disc.playing { animation-play-state: running; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.song-info-text { overflow: hidden; }
+.song-title { font-size: 14px; font-weight: 500; color: var(--accent2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.song-meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+/* key config */
+.key-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.key-slot {
+  background: var(--surface2); border: 0.5px solid var(--border2);
+  border-radius: 10px; padding: 10px 6px; text-align: center;
+  cursor: pointer; transition: all .15s; user-select: none;
+}
+.key-slot:hover { border-color: var(--accent); }
+.key-slot.listening { border-color: #f59e0b; background: rgba(245,158,11,0.08); animation: pulse-border .6s ease-in-out infinite alternate; }
+@keyframes pulse-border { from { box-shadow: 0 0 0 0 rgba(245,158,11,0); } to { box-shadow: 0 0 0 3px rgba(245,158,11,0.2); } }
+.key-lane-label { font-size: 9px; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 6px; }
+.key-lane-label.l0 { color: var(--l0); }
+.key-lane-label.l1 { color: var(--l1); }
+.key-lane-label.l2 { color: var(--l2); }
+.key-lane-label.l3 { color: var(--l3); }
+.key-badge {
+  font-family: 'Orbitron', monospace; font-size: 18px; font-weight: 700;
+  color: var(--text); min-height: 28px; display: flex; align-items: center; justify-content: center;
+}
+.key-hint { font-size: 9px; color: var(--muted); margin-top: 4px; }
+
+/* difficulty */
+.diff-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.diff-btn {
+  background: var(--surface2); border: 0.5px solid var(--border);
+  border-radius: 10px; padding: 12px 8px; text-align: center;
+  cursor: pointer; transition: all .15s;
+}
+.diff-btn:hover { border-color: var(--accent); }
+.diff-btn.active { border-color: var(--accent); background: rgba(124,58,237,0.12); }
+.diff-name { font-family: 'Orbitron', monospace; font-size: 12px; font-weight: 700; color: var(--accent2); }
+.diff-desc { font-size: 10px; color: var(--muted); margin-top: 4px; }
+
+/* analyze progress */
+.progress-card { display: none; }
+.progress-card.show { display: block; }
+.prog-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.prog-label { font-size: 12px; color: var(--muted2); }
+.prog-pct { font-family: 'Orbitron', monospace; font-size: 12px; color: var(--accent2); }
+.prog-track { background: var(--surface2); border-radius: 4px; height: 4px; overflow: hidden; }
+.prog-fill { height: 4px; background: linear-gradient(90deg, var(--accent), var(--accent2)); border-radius: 4px; width: 0%; transition: width .3s; }
+.prog-status { font-size: 11px; color: var(--muted); margin-top: 8px; }
+
+.start-btn {
+  width: 100%; max-width: 500px;
+  padding: 16px; background: var(--accent);
+  border: none; border-radius: 12px;
+  font-family: 'Orbitron', monospace; font-size: 14px; font-weight: 700;
+  color: #fff; letter-spacing: 3px; text-transform: uppercase;
+  cursor: pointer; transition: all .15s;
+}
+.start-btn:hover { background: #6d28d9; transform: translateY(-1px); }
+.start-btn:active { transform: translateY(0); }
+.start-btn:disabled { background: var(--surface2); color: var(--muted); cursor: not-allowed; transform: none; }
+
+/* ════════════════════════════════
+   GAME SCREEN
+════════════════════════════════ */
+#game { padding: 16px; gap: 0; justify-content: flex-start; }
+
+.hud {
+  width: 100%; max-width: 560px;
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 0 4px; margin-bottom: 10px;
+}
+.hud-block { display: flex; flex-direction: column; align-items: center; }
+.hud-label { font-size: 9px; color: var(--muted); letter-spacing: 2px; text-transform: uppercase; margin-bottom: 2px; }
+.hud-value { font-family: 'Orbitron', monospace; font-size: 22px; font-weight: 700; color: var(--accent2); }
+.hud-combo { font-family: 'Orbitron', monospace; font-size: 22px; font-weight: 700; color: var(--l3); }
+.hud-song { font-size: 11px; color: var(--muted2); max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pause-btn {
+  background: transparent; border: 0.5px solid var(--border2);
+  border-radius: 8px; padding: 6px 14px;
+  font-size: 11px; color: var(--muted2); cursor: pointer;
+  letter-spacing: 1px; text-transform: uppercase;
+  transition: border-color .15s;
+}
+.pause-btn:hover { border-color: var(--muted2); }
+
+.song-progress-bar { width: 100%; max-width: 560px; height: 3px; background: var(--surface2); border-radius: 2px; margin-bottom: 12px; overflow: hidden; }
+.song-progress-fill { height: 3px; background: var(--accent); border-radius: 2px; width: 0%; }
+
+#lane-wrap {
+  position: relative; width: 100%; max-width: 560px;
+  height: 420px; background: #06060e;
+  border-radius: 14px 14px 0 0; overflow: hidden;
+  border: 0.5px solid var(--border2);
+  border-bottom: none;
+}
+#lane-canvas { position: absolute; top: 0; left: 0; display: block; }
+
+#judge-display {
+  position: absolute; top: 35%; left: 50%; transform: translateX(-50%);
+  font-family: 'Orbitron', monospace; font-size: 16px; font-weight: 700;
+  letter-spacing: 4px; text-transform: uppercase;
+  opacity: 0; pointer-events: none; transition: opacity .1s;
+  text-shadow: 0 0 20px currentColor;
+  white-space: nowrap;
+}
+
+.combo-burst {
+  position: absolute; top: 42%; left: 50%; transform: translateX(-50%);
+  font-family: 'Orbitron', monospace; font-size: 11px; font-weight: 700;
+  color: var(--l3); letter-spacing: 2px; opacity: 0;
+  pointer-events: none; transition: opacity .1s;
+}
+
+#keys-row {
+  display: flex; width: 100%; max-width: 560px;
+  border-radius: 0 0 14px 14px; overflow: hidden;
+  border: 0.5px solid var(--border2); border-top: none;
+}
+.k-col {
+  flex: 1; height: 56px;
+  display: flex; align-items: center; justify-content: center;
+  font-family: 'Orbitron', monospace; font-size: 15px; font-weight: 700;
+  background: #06060e; cursor: pointer; user-select: none;
+  transition: background .05s; border-top: 1px solid var(--border);
+  position: relative;
+}
+.k-col::after {
+  content: ''; position: absolute; top: 0; left: 0; right: 0;
+  height: 2px; opacity: 0; transition: opacity .1s;
+}
+.k-col[data-l="0"] { color: var(--l0); }
+.k-col[data-l="1"] { color: var(--l1); }
+.k-col[data-l="2"] { color: var(--l2); }
+.k-col[data-l="3"] { color: var(--l3); }
+.k-col[data-l="0"]::after { background: var(--l0); }
+.k-col[data-l="1"]::after { background: var(--l1); }
+.k-col[data-l="2"]::after { background: var(--l2); }
+.k-col[data-l="3"]::after { background: var(--l3); }
+.k-col.pr[data-l="0"] { background: rgba(96,165,250,.14); }
+.k-col.pr[data-l="1"] { background: rgba(244,114,182,.14); }
+.k-col.pr[data-l="2"] { background: rgba(52,211,153,.14); }
+.k-col.pr[data-l="3"] { background: rgba(251,191,36,.14); }
+.k-col.pr::after { opacity: 1; }
+
+/* pause overlay */
+#pause-overlay {
+  position: absolute; inset: 0;
+  background: rgba(6,6,14,.9);
+  display: none; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px; z-index: 10; border-radius: 14px;
+}
+#pause-overlay.show { display: flex; }
+.pause-title { font-family: 'Orbitron', monospace; font-size: 28px; font-weight: 900; color: var(--accent2); letter-spacing: 6px; }
+.pause-hint { font-size: 12px; color: var(--muted); letter-spacing: 2px; }
+.resume-btn {
+  background: var(--accent); border: none; border-radius: 10px;
+  padding: 12px 32px; font-family: 'Orbitron', monospace; font-size: 13px;
+  font-weight: 700; color: #fff; letter-spacing: 2px; cursor: pointer;
+  transition: background .15s; margin-top: 4px;
+}
+.resume-btn:hover { background: #6d28d9; }
+
+/* ════════════════════════════════
+   RESULT SCREEN
+════════════════════════════════ */
+#result { gap: 18px; }
+.result-song { font-size: 13px; color: var(--muted2); letter-spacing: 2px; }
+.result-grade {
+  font-family: 'Orbitron', monospace; font-size: 96px; font-weight: 900;
+  line-height: 1; text-align: center;
+  position: relative;
+}
+.result-grade::after {
+  content: attr(data-grade);
+  position: absolute; inset: 0;
+  opacity: 0.15; transform: translateX(3px) translateY(3px);
+}
+.result-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; max-width: 440px; }
+.r-stat { background: var(--surface); border: 0.5px solid var(--border2); border-radius: 10px; padding: 12px; text-align: center; }
+.r-sv { font-family: 'Orbitron', monospace; font-size: 20px; font-weight: 700; color: var(--text); }
+.r-sl { font-size: 9px; color: var(--muted); letter-spacing: 2px; text-transform: uppercase; margin-top: 4px; }
+.result-btns { display: flex; gap: 10px; margin-top: 4px; }
+.r-btn-p { padding: 13px 32px; background: var(--accent); border: none; border-radius: 10px; font-family: 'Orbitron', monospace; font-size: 12px; font-weight: 700; color: #fff; letter-spacing: 2px; cursor: pointer; transition: background .15s; }
+.r-btn-p:hover { background: #6d28d9; }
+.r-btn-s { padding: 13px 28px; background: transparent; border: 0.5px solid var(--border2); border-radius: 10px; font-family: 'Orbitron', monospace; font-size: 12px; color: var(--muted2); letter-spacing: 2px; cursor: pointer; transition: border-color .15s; }
+.r-btn-s:hover { border-color: var(--muted2); }
+
+/* ─── particles ─── */
+.particle {
+  position: fixed; pointer-events: none; border-radius: 50%;
+  animation: particle-fly .8s ease-out forwards;
+}
+@keyframes particle-fly {
+  0% { transform: translate(0,0) scale(1); opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) scale(0); opacity: 0; }
+}
+</style>
+</head>
+<body>
+
+<!-- ─── SETUP ─── -->
+<div id="setup" class="screen active">
+  <div class="logo">RHYTHM</div>
+  <div class="logo-sub">4-Key Rhythm Game · Beat Analysis Engine</div>
+
+  <div class="card">
+    <div class="card-title">음악 파일</div>
+    <div class="upload-zone" id="upload-zone">
+      <input type="file" id="file-input" accept="audio/*">
+      <div class="upload-icon">🎵</div>
+      <div class="upload-main">파일을 여기에 드래그하거나 클릭</div>
+      <div class="upload-sub">MP3 · WAV · OGG · M4A · FLAC</div>
+    </div>
+    <div class="song-loaded" id="song-loaded">
+      <div class="song-disc" id="song-disc">🎵</div>
+      <div class="song-info-text">
+        <div class="song-title" id="song-title-el">-</div>
+        <div class="song-meta" id="song-meta-el">-</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" id="progress-card" style="display:none;">
+    <div class="card-title">비트 분석</div>
+    <div class="prog-header">
+      <div class="prog-label" id="prog-label">오디오 분석 중...</div>
+      <div class="prog-pct" id="prog-pct">0%</div>
+    </div>
+    <div class="prog-track"><div class="prog-fill" id="prog-fill"></div></div>
+    <div class="prog-status" id="prog-status">준비 중...</div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">키 설정 &nbsp;<span style="font-size:9px;color:var(--muted);">슬롯 클릭 → 원하는 키 입력</span></div>
+    <div class="key-grid" id="key-grid">
+      <div class="key-slot" data-lane="0"><div class="key-lane-label l0">LANE 1</div><div class="key-badge" id="kb0">D</div><div class="key-hint">클릭해서 변경</div></div>
+      <div class="key-slot" data-lane="1"><div class="key-lane-label l1">LANE 2</div><div class="key-badge" id="kb1">F</div><div class="key-hint">클릭해서 변경</div></div>
+      <div class="key-slot" data-lane="2"><div class="key-lane-label l2">LANE 3</div><div class="key-badge" id="kb2">J</div><div class="key-hint">클릭해서 변경</div></div>
+      <div class="key-slot" data-lane="3"><div class="key-lane-label l3">LANE 4</div><div class="key-badge" id="kb3">K</div><div class="key-hint">클릭해서 변경</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">노트 밀도</div>
+    <div class="diff-grid">
+      <div class="diff-btn active" data-diff="easy"><div class="diff-name">Easy</div><div class="diff-desc">비트 위주</div></div>
+      <div class="diff-btn" data-diff="normal"><div class="diff-name">Normal</div><div class="diff-desc">비트+멜로디</div></div>
+      <div class="diff-btn" data-diff="hard"><div class="diff-name">Hard</div><div class="diff-desc">풀 밀도</div></div>
+    </div>
+  </div>
+
+  <button class="start-btn" id="start-btn" disabled>음악 파일을 먼저 올려주세요</button>
+</div>
+
+<!-- ─── GAME ─── -->
+<div id="game" class="screen">
+  <div class="hud">
+    <div class="hud-block">
+      <div class="hud-label">Score</div>
+      <div class="hud-value" id="g-score">0</div>
+    </div>
+    <div class="hud-block">
+      <div class="hud-label">Combo</div>
+      <div class="hud-combo" id="g-combo">0x</div>
+    </div>
+    <div class="hud-block">
+      <div class="hud-label">Accuracy</div>
+      <div class="hud-value" id="g-acc">100%</div>
+    </div>
+    <button class="pause-btn" id="pause-btn">ESC</button>
+  </div>
+  <div class="song-progress-bar"><div class="song-progress-fill" id="g-prog"></div></div>
+  <div id="lane-wrap">
+    <canvas id="lane-canvas"></canvas>
+    <div id="judge-display"></div>
+    <div class="combo-burst" id="combo-burst"></div>
+    <div id="pause-overlay">
+      <div class="pause-title">PAUSED</div>
+      <div class="pause-hint">ESC 또는 버튼으로 재개</div>
+      <button class="resume-btn" id="resume-btn">RESUME</button>
+    </div>
+  </div>
+  <div id="keys-row"></div>
+</div>
+
+<!-- ─── RESULT ─── -->
+<div id="result" class="screen">
+  <div class="result-song" id="r-song-name">-</div>
+  <div class="result-grade" id="r-grade" data-grade="S">S</div>
+  <div class="result-stats">
+    <div class="r-stat"><div class="r-sv" id="r-score">0</div><div class="r-sl">Score</div></div>
+    <div class="r-stat"><div class="r-sv" id="r-acc">-</div><div class="r-sl">Accuracy</div></div>
+    <div class="r-stat"><div class="r-sv" id="r-combo">0</div><div class="r-sl">Max Combo</div></div>
+    <div class="r-stat"><div class="r-sv" id="r-perfect">0</div><div class="r-sl">Perfect</div></div>
+    <div class="r-stat"><div class="r-sv" id="r-good">0</div><div class="r-sl">Good</div></div>
+    <div class="r-stat"><div class="r-sv" id="r-miss">0</div><div class="r-sl">Miss</div></div>
+  </div>
+  <div class="result-btns">
+    <button class="r-btn-p" id="r-retry">RETRY</button>
+    <button class="r-btn-s" id="r-menu">MENU</button>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════
+//  CONSTANTS
+// ═══════════════════════════════════════
+const LANE_COLORS = ['#60a5fa','#f472b6','#34d399','#fbbf24'];
+const HIT_Y       = 360;
+const NOTE_SPD    = 350;
+const NOTE_H      = 14;
+const PERF_WIN    = 58;
+const GOOD_WIN    = 112;
+
+// ═══════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════
+let keys      = ['D','F','J','K'];
+let keyCodes  = ['KeyD','KeyF','KeyJ','KeyK'];
+let listenLane = -1;
+let selectedDiff = 'easy';
+
+let audioCtx = null, audioBuffer = null, sourceNode = null;
+let audioStartTime = 0, pauseOffset = 0;
+let paused = false, gameState = 'setup';
+let animId = null, judgeTimer = null, comboBurstTimer = null;
+let keysDown = {};
+
+let notes = [], score = 0, combo = 0, maxCombo = 0;
+let perfects = 0, goods = 0, misses = 0, totalNotes = 0;
+let gameDuration = 0, songName = '';
+
+const canvas  = document.getElementById('lane-canvas');
+const ctx     = canvas.getContext('2d');
+const laneWrap = document.getElementById('lane-wrap');
+
+// ═══════════════════════════════════════
+//  SCREENS
+// ═══════════════════════════════════════
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+// ═══════════════════════════════════════
+//  FILE LOAD
+// ═══════════════════════════════════════
+const uploadZone = document.getElementById('upload-zone');
+const fileInput  = document.getElementById('file-input');
+
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault(); uploadZone.classList.remove('drag');
+  if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); });
+
+function loadFile(file) {
+  if (!file.type.startsWith('audio/') && !/\.(mp3|wav|ogg|m4a|flac)$/i.test(file.name)) {
+    alert('오디오 파일만 지원해요! (MP3, WAV, OGG, M4A, FLAC)'); return;
+  }
+  songName = file.name.replace(/\.[^.]+$/, '');
+  document.getElementById('song-title-el').textContent = songName;
+  document.getElementById('song-meta-el').textContent = (file.size/1024/1024).toFixed(1) + ' MB · ' + file.type;
+  document.getElementById('song-loaded').classList.add('show');
+  document.getElementById('start-btn').disabled = false;
+  document.getElementById('start-btn').textContent = '게임 시작하기  ▶';
+
+  const reader = new FileReader();
+  reader.onload = e => {
+    if (!audioCtx || audioCtx.state === 'closed')
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    audioCtx.decodeAudioData(e.target.result.slice(0), buf => {
+      audioBuffer = buf;
+    }, err => { alert('오디오 디코딩 실패: ' + err); });
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// ═══════════════════════════════════════
+//  KEY CONFIG
+// ═══════════════════════════════════════
+document.querySelectorAll('.key-slot').forEach(slot => {
+  slot.addEventListener('click', () => {
+    const lane = parseInt(slot.dataset.lane);
+    if (listenLane >= 0) {
+      document.querySelector(`.key-slot[data-lane="${listenLane}"]`).classList.remove('listening');
+    }
+    if (listenLane === lane) { listenLane = -1; return; }
+    listenLane = lane;
+    slot.classList.add('listening');
+    document.getElementById(`kb${lane}`).textContent = '?';
+  });
+});
+
+// ═══════════════════════════════════════
+//  DIFFICULTY
+// ═══════════════════════════════════════
+document.querySelectorAll('.diff-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.diff-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    selectedDiff = btn.dataset.diff;
+  });
+});
+
+// ═══════════════════════════════════════
+//  START FLOW
+// ═══════════════════════════════════════
+document.getElementById('start-btn').addEventListener('click', async () => {
+  if (!audioBuffer) { alert('파일 로딩 중입니다. 잠시만요!'); return; }
+  document.getElementById('start-btn').disabled = true;
+  document.getElementById('progress-card').style.display = 'block';
+  await analyzeAndStart();
+});
+
+async function analyzeAndStart() {
+  setProgress(10, '저주파 분리 중...');
+  await sleep(40);
+  const beats = await detectBeats(audioBuffer);
+  setProgress(65, `비트 ${beats.length}개 감지됨`);
+  await sleep(40);
+  notes = buildNotes(beats, selectedDiff);
+  totalNotes = notes.length;
+  setProgress(90, `노트 ${totalNotes}개 생성 완료`);
+  await sleep(100);
+  setProgress(100, '시작!');
+  await sleep(250);
+  startGame();
+}
+
+function setProgress(pct, msg) {
+  document.getElementById('prog-fill').style.width = pct + '%';
+  document.getElementById('prog-pct').textContent = pct + '%';
+  document.getElementById('prog-status').textContent = msg;
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+// ═══════════════════════════════════════
+//  BEAT DETECTION
+// ═══════════════════════════════════════
+async function detectBeats(buf) {
+  const sr = buf.sampleRate;
+  const ch = buf.numberOfChannels;
+
+  // Offline render with lowpass for kick detection
+  const offline = new OfflineAudioContext(1, buf.length, sr);
+  const src = offline.createBufferSource();
+  src.buffer = buf;
+  const lp = offline.createBiquadFilter();
+  lp.type = 'lowpass'; lp.frequency.value = 180;
+  const hp = offline.createBiquadFilter();
+  hp.type = 'highpass'; hp.frequency.value = 40;
+  src.connect(hp); hp.connect(lp); lp.connect(offline.destination);
+  src.start(0);
+  const rendered = await offline.startRendering();
+  const data = rendered.getChannelData(0);
+
+  const winMs = 35, hopMs = 8;
+  const win = Math.round(sr * winMs / 1000);
+  const hop = Math.round(sr * hopMs / 1000);
+  const energies = [];
+  for (let i = 0; i < data.length - win; i += hop) {
+    let e = 0;
+    for (let j = 0; j < win; j++) e += data[i+j] * data[i+j];
+    energies.push({ t: i / sr, e: e / win });
+  }
+
+  // Local average + threshold
+  const W = 30;
+  const beats = [];
+  for (let i = W; i < energies.length - W; i++) {
+    let avg = 0;
+    for (let j = i - W; j <= i + W; j++) avg += energies[j].e;
+    avg /= (2 * W + 1);
+    const threshold = Math.max(avg * 1.6, 0.00005);
+    if (energies[i].e > threshold) {
+      if (beats.length === 0 || energies[i].t - beats[beats.length-1] > 0.12) {
+        beats.push(energies[i].t);
+      }
+    }
+  }
+
+  // Also add high-frequency transients for Normal/Hard
+  if (selectedDiff !== 'easy') {
+    const offline2 = new OfflineAudioContext(1, buf.length, sr);
+    const src2 = offline2.createBufferSource();
+    src2.buffer = buf;
+    const hp2 = offline2.createBiquadFilter();
+    hp2.type = 'highpass'; hp2.frequency.value = 3000;
+    src2.connect(hp2); hp2.connect(offline2.destination);
+    src2.start(0);
+    const rendered2 = await offline2.startRendering();
+    const data2 = rendered2.getChannelData(0);
+    const energies2 = [];
+    for (let i = 0; i < data2.length - win; i += hop) {
+      let e = 0;
+      for (let j = 0; j < win; j++) e += data2[i+j] * data2[i+j];
+      energies2.push({ t: i / sr, e: e / win });
+    }
+    const W2 = 20;
+    const hiBeats = [];
+    for (let i = W2; i < energies2.length - W2; i++) {
+      let avg = 0;
+      for (let j = i - W2; j <= i + W2; j++) avg += energies2[j].e;
+      avg /= (2 * W2 + 1);
+      if (energies2[i].e > avg * 2.2 && energies2[i].e > 0.00002) {
+        if (hiBeats.length === 0 || energies2[i].t - hiBeats[hiBeats.length-1] > 0.1) {
+          hiBeats.push(energies2[i].t);
+        }
+      }
+    }
+    // Merge, deduplicate
+    const all = [...beats, ...hiBeats].sort((a,b) => a - b);
+    const merged = [];
+    all.forEach(t => {
+      if (merged.length === 0 || t - merged[merged.length-1] > 0.1) merged.push(t);
+    });
+    return merged;
+  }
+  return beats;
+}
+
+// ═══════════════════════════════════════
+//  NOTE GENERATION
+// ═══════════════════════════════════════
+function buildNotes(beats, diff) {
+  const minGap = { easy: 0.22, normal: 0.14, hard: 0.09 }[diff];
+  const doubleChance = { easy: 0, normal: 0.1, hard: 0.28 }[diff];
+  const skipChance = { easy: 0.38, normal: 0.18, hard: 0.04 }[diff];
+
+  const result = [];
+  let lastLane = -1, lastTime = -999;
+
+  beats.forEach(t => {
+    if (t - lastTime < minGap) return;
+    if (Math.random() < skipChance) return;
+
+    let lane;
+    let tries = 0;
+    do { lane = Math.floor(Math.random() * 4); tries++; }
+    while (lane === lastLane && tries < 6 && Math.random() > 0.2);
+
+    result.push({ time: t, lane, hit: false, missed: false });
+    lastLane = lane; lastTime = t;
+
+    if (Math.random() < doubleChance) {
+      const lane2 = (lane + 1 + Math.floor(Math.random() * 3)) % 4;
+      result.push({ time: t, lane: lane2, hit: false, missed: false });
+    }
+  });
+
+  result.sort((a, b) => a.time - b.time);
+  return result;
+}
+
+// ═══════════════════════════════════════
+//  GAME START
+// ═══════════════════════════════════════
+function startGame() {
+  score = 0; combo = 0; maxCombo = 0;
+  perfects = 0; goods = 0; misses = 0;
+  paused = false; keysDown = {};
+  gameDuration = audioBuffer.duration;
+
+  // Reset notes
+  notes.forEach(n => { n.hit = false; n.missed = false; });
+
+  buildKeysRow();
+  resizeCanvas();
+  showScreen('game');
+
+  if (sourceNode) try { sourceNode.stop(); } catch(e) {}
+  if (!audioCtx || audioCtx.state === 'closed')
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+
+  sourceNode = audioCtx.createBufferSource();
+  sourceNode.buffer = audioBuffer;
+  sourceNode.connect(audioCtx.destination);
+  audioStartTime = audioCtx.currentTime;
+  pauseOffset = 0;
+  sourceNode.start(0);
+  sourceNode.onended = () => { if (gameState === 'playing') setTimeout(showResult, 600); };
+
+  gameState = 'playing';
+  document.getElementById('pause-overlay').classList.remove('show');
+  if (animId) cancelAnimationFrame(animId);
+  gameLoop();
+}
+
+// ═══════════════════════════════════════
+//  GAME LOOP
+// ═══════════════════════════════════════
+function gameLoop() {
+  if (gameState !== 'playing') return;
+  if (!paused) {
+    const now = getNow();
+    updateGame(now);
+    drawGame(now);
+  }
+  animId = requestAnimationFrame(gameLoop);
+}
+
+function getNow() {
+  if (paused) return pauseOffset;
+  return (audioCtx.currentTime - audioStartTime) + pauseOffset;
+}
+
+function updateGame(now) {
+  document.getElementById('g-prog').style.width = Math.min(100, (now / gameDuration * 100)).toFixed(2) + '%';
+
+  notes.forEach(n => {
+    if (!n.hit && !n.missed && n.time < now - GOOD_WIN / 1000) {
+      n.missed = true; combo = 0; misses++;
+      updateHUD();
+      showJudge('MISS', '#ef4444');
+    }
+  });
+
+  const done = notes.filter(n => n.hit || n.missed).length;
+  if (done === totalNotes && totalNotes > 0 && gameState === 'playing') {
+    gameState = 'done';
+    setTimeout(showResult, 600);
+  }
+}
+
+// ═══════════════════════════════════════
+//  DRAW
+// ═══════════════════════════════════════
+function drawGame(now) {
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const lw = W / 4;
+
+  // Lane dividers
+  for (let i = 1; i < 4; i++) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+    ctx.lineWidth = 0.5;
+    ctx.beginPath(); ctx.moveTo(lw * i, 0); ctx.lineTo(lw * i, H); ctx.stroke();
+  }
+
+  // 🔵 네온 글로우
+ctx.fillStyle = 'rgba(56,189,248,0.18)';
+ctx.fillRect(0, HIT_Y - NOTE_H - 14, W, NOTE_H * 2 + 28);
+
+// 🔵 네온 히트라인
+ctx.shadowColor = '#38bdf8';
+ctx.shadowBlur = 15;
+
+ctx.strokeStyle = '#7dd3fc';
+ctx.lineWidth = 2;
+ctx.beginPath();
+ctx.moveTo(0, HIT_Y);
+ctx.lineTo(W, HIT_Y);
+ctx.stroke();
+
+ctx.shadowBlur = 0;
+
+  // Notes
+  notes.forEach(n => {
+    if (n.hit || n.missed) return;
+    const elapsed = now - n.time;
+    const y = HIT_Y + elapsed * NOTE_SPD;
+    if (y < -NOTE_H * 2 || y > H + NOTE_H) return;
+
+    const x = n.lane * lw;
+    const col = LANE_COLORS[n.lane];
+
+    // Note body
+    ctx.fillStyle = col;
+    roundRect(ctx, x + 5, y - NOTE_H / 2, lw - 10, NOTE_H, 6);
+    ctx.fill();
+
+    // Shine
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    roundRect(ctx, x + 5, y - NOTE_H / 2, lw - 10, 4, 3);
+    ctx.fill();
+
+    // Approach flash near hit zone
+    const dist = Math.abs(elapsed * 1000);
+    if (dist < PERF_WIN * 1.5) {
+      const alpha = (1 - dist / (PERF_WIN * 1.5)) * 0.3;
+      ctx.fillStyle = hexA(col, alpha);
+      roundRect(ctx, x + 2, y - NOTE_H, lw - 4, NOTE_H * 2, 8);
+      ctx.fill();
+    }
+  });
+
+  // Key press highlights
+  for (let i = 0; i < 4; i++) {
+    if (keysDown[keyCodes[i]]) {
+      ctx.fillStyle = hexA(LANE_COLORS[i], 0.1);
+      ctx.fillRect(i * lw, 0, lw, H);
+    }
+  }
+}
+
+function roundRect(c, x, y, w, h, r) {
+  c.beginPath();
+  c.moveTo(x + r, y);
+  c.lineTo(x + w - r, y);
+  c.quadraticCurveTo(x + w, y, x + w, y + r);
+  c.lineTo(x + w, y + h - r);
+  c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  c.lineTo(x + r, y + h);
+  c.quadraticCurveTo(x, y + h, x, y + h - r);
+  c.lineTo(x, y + r);
+  c.quadraticCurveTo(x, y, x + r, y);
+  c.closePath();
+}
+
+function hexA(hex, a) {
+  const r = parseInt(hex.slice(1,3), 16);
+  const g = parseInt(hex.slice(3,5), 16);
+  const b = parseInt(hex.slice(5,7), 16);
+  return `rgba(${r},${g},${b},${a})`;
+}
+
+// ═══════════════════════════════════════
+//  HIT DETECTION
+// ═══════════════════════════════════════
+function hitLane(lane) {
+  if (gameState !== 'playing' || paused) return;
+  const now = getNow();
+
+  let best = null, bestD = 9999;
+  notes.forEach(n => {
+    if (n.hit || n.missed || n.lane !== lane) return;
+    const d = Math.abs(n.time - now) * 1000;
+    if (d < bestD) { best = n; bestD = d; }
+  });
+  if (!best || bestD > GOOD_WIN) return;
+
+  if (bestD <= PERF_WIN) {
+    best.hit = true; combo++;
+    if (combo > maxCombo) maxCombo = combo;
+    perfects++;
+    score += Math.round(300 * (1 + combo * 0.01));
+    showJudge('PERFECT', '#7dd3fc');
+    spawnParticles(lane);
+  } else {
+    best.hit = true; combo++;
+    if (combo > maxCombo) maxCombo = combo;
+    goods++;
+    score += Math.round(100 * (1 + combo * 0.005));
+    showJudge('GOOD', '#34d399');
+  }
+
+  if (combo > 0 && combo % 25 === 0) showComboBurst(combo);
+  updateHUD();
+}
+
+// ═══════════════════════════════════════
+//  HUD
+// ═══════════════════════════════════════
+function updateHUD() {
+  document.getElementById('g-score').textContent = score.toLocaleString();
+  document.getElementById('g-combo').textContent = combo + 'x';
+  const judged = perfects + goods + misses;
+  const acc = judged === 0 ? 100 : Math.round((perfects * 100 + goods * 50) / (judged * 100) * 100);
+  document.getElementById('g-acc').textContent = acc + '%';
+}
+
+function showJudge(text, color) {
+  const el = document.getElementById('judge-display');
+  el.textContent = text; el.style.color = color; el.style.opacity = '1';
+  if (judgeTimer) clearTimeout(judgeTimer);
+  judgeTimer = setTimeout(() => { el.style.opacity = '0'; }, 380);
+}
+
+function showComboBurst(n) {
+  const el = document.getElementById('combo-burst');
+  el.textContent = n + ' COMBO!'; el.style.opacity = '1';
+  if (comboBurstTimer) clearTimeout(comboBurstTimer);
+  comboBurstTimer = setTimeout(() => { el.style.opacity = '0'; }, 800);
+}
+
+// ═══════════════════════════════════════
+//  PARTICLES
+// ═══════════════════════════════════════
+function spawnParticles(lane) {
+  const lw = laneWrap.offsetWidth / 4;
+  const x = lw * lane + lw / 2 + laneWrap.getBoundingClientRect().left;
+  const y = laneWrap.getBoundingClientRect().top + HIT_Y * (laneWrap.offsetHeight / 420);
+  const col = LANE_COLORS[lane];
+  for (let i = 0; i < 6; i++) {
+    const p = document.createElement('div');
+    p.className = 'particle';
+    const size = 4 + Math.random() * 5;
+    const angle = Math.random() * Math.PI * 2;
+    const dist = 30 + Math.random() * 50;
+    p.style.cssText = `
+      left:${x}px; top:${y}px;
+      width:${size}px; height:${size}px;
+      background:${col};
+      --dx:${Math.cos(angle)*dist}px;
+      --dy:${Math.sin(angle)*dist}px;
+    `;
+    document.body.appendChild(p);
+    setTimeout(() => p.remove(), 900);
+  }
+}
+
+// ═══════════════════════════════════════
+//  PAUSE
+// ═══════════════════════════════════════
+function togglePause() {
+  if (gameState !== 'playing') return;
+  paused = !paused;
+  if (paused) {
+    pauseOffset = audioCtx.currentTime - audioStartTime + pauseOffset;
+    try { sourceNode.stop(); } catch(e) {}
+    document.getElementById('pause-overlay').classList.add('show');
+  } else {
+    document.getElementById('pause-overlay').classList.remove('show');
+    sourceNode = audioCtx.createBufferSource();
+    sourceNode.buffer = audioBuffer;
+    sourceNode.connect(audioCtx.destination);
+    audioStartTime = audioCtx.currentTime;
+    sourceNode.start(0, pauseOffset);
+    sourceNode.onended = () => { if (gameState === 'playing') setTimeout(showResult, 600); };
+  }
+}
+
+// ═══════════════════════════════════════
+//  RESULT
+// ═══════════════════════════════════════
+function showResult() {
+  gameState = 'result';
+  if (sourceNode) try { sourceNode.stop(); } catch(e) {}
+
+  const judged = perfects + goods + misses;
+  const acc = judged === 0 ? 100 : Math.round((perfects * 100 + goods * 50) / (judged * 100) * 100);
+  const grade = acc >= 95 ? 'S' : acc >= 80 ? 'A' : acc >= 60 ? 'B' : acc >= 40 ? 'C' : 'D';
+  const gradeColor = {S:'#c4b5fd', A:'#fbbf24', B:'#34d399', C:'#60a5fa', D:'#ef4444'}[grade];
+
+  document.getElementById('r-song-name').textContent = songName;
+  const gradeEl = document.getElementById('r-grade');
+  gradeEl.textContent = grade; gradeEl.dataset.grade = grade; gradeEl.style.color = gradeColor;
+  document.getElementById('r-score').textContent = score.toLocaleString();
+  document.getElementById('r-acc').textContent = acc + '%';
+  document.getElementById('r-combo').textContent = maxCombo;
+  document.getElementById('r-perfect').textContent = perfects;
+  document.getElementById('r-good').textContent = goods;
+  document.getElementById('r-miss').textContent = misses;
+
+  showScreen('result');
+}
+
+// ═══════════════════════════════════════
+//  KEYS ROW BUILD
+// ═══════════════════════════════════════
+function buildKeysRow() {
+  const row = document.getElementById('keys-row');
+  row.innerHTML = '';
+  for (let i = 0; i < 4; i++) {
+    const d = document.createElement('div');
+    d.className = 'k-col'; d.dataset.l = i; d.textContent = keys[i];
+    d.addEventListener('mousedown', () => { d.classList.add('pr'); hitLane(i); });
+    d.addEventListener('mouseup', () => d.classList.remove('pr'));
+    d.addEventListener('touchstart', e => { e.preventDefault(); d.classList.add('pr'); hitLane(i); });
+    d.addEventListener('touchend', () => d.classList.remove('pr'));
+    row.appendChild(d);
+  }
+}
+
+// ═══════════════════════════════════════
+//  KEYBOARD
+// ═══════════════════════════════════════
+document.addEventListener('keydown', e => {
+  if (e.repeat) return;
+
+  // Key config mode
+  if (listenLane >= 0) {
+    e.preventDefault();
+    let label = e.key.length === 1 ? e.key.toUpperCase() : e.key === ' ' ? 'SPC' : e.key.replace('Arrow','').toUpperCase().slice(0,3);
+    keyCodes[listenLane] = e.code;
+    keys[listenLane] = label;
+    document.getElementById(`kb${listenLane}`).textContent = label;
+    document.querySelector(`.key-slot[data-lane="${listenLane}"]`).classList.remove('listening');
+    listenLane = -1;
+    return;
+  }
+
+  if (e.code === 'Escape' && gameState === 'playing') { togglePause(); return; }
+
+  const lane = keyCodes.indexOf(e.code);
+  if (lane >= 0) {
+    keysDown[e.code] = true;
+    const col = document.querySelector(`.k-col[data-l="${lane}"]`);
+    if (col) col.classList.add('pr');
+    hitLane(lane);
+  }
+});
+
+document.addEventListener('keyup', e => {
+  const lane = keyCodes.indexOf(e.code);
+  if (lane >= 0) {
+    keysDown[e.code] = false;
+    const col = document.querySelector(`.k-col[data-l="${lane}"]`);
+    if (col) col.classList.remove('pr');
+  }
+});
+
+// ═══════════════════════════════════════
+//  BUTTONS
+// ═══════════════════════════════════════
+document.getElementById('pause-btn').addEventListener('click', togglePause);
+document.getElementById('resume-btn').addEventListener('click', togglePause);
+document.getElementById('r-retry').addEventListener('click', startGame);
+document.getElementById('r-menu').addEventListener('click', () => {
+  gameState = 'setup';
+  if (sourceNode) try { sourceNode.stop(); } catch(e) {}
+  document.getElementById('progress-card').style.display = 'none';
+  document.getElementById('start-btn').disabled = false;
+  document.getElementById('start-btn').textContent = '게임 시작하기  ▶';
+  showScreen('setup');
+});
+
+// ═══════════════════════════════════════
+//  RESIZE
+// ═══════════════════════════════════════
+function resizeCanvas() {
+  canvas.width  = laneWrap.offsetWidth  || 560;
+  canvas.height = laneWrap.offsetHeight || 420;
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+</script>
+</body>
+</html>
